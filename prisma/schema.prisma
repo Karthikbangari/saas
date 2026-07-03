@@ -1,0 +1,100 @@
+// Vouch data model.
+// NOTE: kept on the SQLite/Postgres common subset so dev (SQLite) and
+// prod (Postgres) stay in sync. No enums, no native JSON, no arrays.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---- Auth.js (NextAuth) core tables ----
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+
+  // Billing
+  plan                   String    @default("free") // "free" | "pro"
+  stripeCustomerId       String?   @unique
+  stripeSubId            String?
+  stripeCurrentPeriodEnd DateTime?
+
+  accounts Account[]
+  sessions Session[]
+  spaces   Space[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ---- Product tables ----
+
+model Space {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  slug      String   @unique // used in the public collection URL
+  headline  String   @default("We'd love your feedback")
+  message   String   @default("Share your experience in a sentence or two.")
+  createdAt DateTime @default(now())
+
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  testimonials Testimonial[]
+
+  @@index([ownerId])
+}
+
+model Testimonial {
+  id         String   @id @default(cuid())
+  spaceId    String
+  authorName String
+  authorRole String? // "Founder at Acme", optional
+  rating     Int      @default(5) // 1..5
+  content    String
+  status     String   @default("pending") // "pending" | "approved" | "rejected"
+  createdAt  DateTime @default(now())
+
+  space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+
+  @@index([spaceId, status])
+}
